@@ -196,6 +196,10 @@ python .\scripts\motionpro_client.py get https://hpc.tongji.edu.cn/
 MIT
 ## 同时用 Clash TUN 和校园 VPN（hpc + google 都要）
 
+> **运行方式**：PowerShell 里要写 `.\both-tun-vpn.ps1`（前面带 `.\`），
+> 直接敲 `both-tun-vpn.ps1` 会报「无法识别为 cmdlet」——当前目录不在 PATH。
+> 想省事就双击 `both-tun-vpn.cmd`。
+
 可以同时生效。一键脚本 `both-tun-vpn.ps1`：
 
 ```powershell
