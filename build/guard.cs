@@ -491,6 +491,21 @@ namespace TongjiVpnClashGuard
 
     static class TaskMgr
     {
+        static void StopRunningGuards()
+        {
+            int self = Process.GetCurrentProcess().Id;
+            foreach (var p in Process.GetProcessesByName("guard"))
+            {
+                try
+                {
+                    if (p.Id == self) continue;
+                    p.Kill();
+                    p.WaitForExit(5000);
+                }
+                catch { }
+            }
+        }
+
         static string StableExe()
         {
             return Path.Combine(Log.Dir, "guard.exe");
@@ -508,8 +523,23 @@ namespace TongjiVpnClashGuard
                 Directory.CreateDirectory(Log.Dir);
                 var self = Process.GetCurrentProcess().MainModule.FileName;
                 var stable = StableExe();
+
+                // 先停掉正在运行的守护：否则 guard.exe 被占用，复制会失败
+                string oStop;
+                Net.Run("schtasks", "/end /tn \"" + Program.TaskName + "\"", out oStop);
+                StopRunningGuards();
+                Thread.Sleep(800);
+
                 if (!string.Equals(self, stable, StringComparison.OrdinalIgnoreCase))
-                    System.IO.File.Copy(self, stable, true);
+                {
+                    bool copied = false;
+                    for (int i = 0; i < 6 && !copied; i++)
+                    {
+                        try { System.IO.File.Copy(self, stable, true); copied = true; }
+                        catch (IOException) { StopRunningGuards(); Thread.Sleep(1000); }
+                    }
+                    if (!copied) throw new IOException("无法覆盖 " + stable + "（仍被占用）");
+                }
 
                 var xml = @"<?xml version=""1.0"" encoding=""UTF-16""?>
 <Task version=""1.2"" xmlns=""http://schemas.microsoft.com/windows/2004/02/mit/task"">
@@ -563,6 +593,7 @@ namespace TongjiVpnClashGuard
             string o;
             Net.Run("schtasks", "/end /tn \"" + Program.TaskName + "\"", out o);
             Net.Run("schtasks", "/delete /tn \"" + Program.TaskName + "\" /f", out o);
+            StopRunningGuards();
             Log.Write("[task] uninstall");
             return 0;
         }
