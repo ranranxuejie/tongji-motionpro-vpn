@@ -194,3 +194,31 @@ python .\scripts\motionpro_client.py get https://hpc.tongji.edu.cn/
 ## License
 
 MIT
+## 同时用 Clash TUN 和校园 VPN（hpc + google 都要）
+
+可以同时生效。一键脚本 `both-tun-vpn.ps1`：
+
+```powershell
+.\both-tun-vpn.ps1            # 弹一次 UAC：写 hosts + 分流 + 开 TUN + 双向校验
+.\both-tun-vpn.ps1 -CheckOnly # 只读检查
+.\both-tun-vpn.ps1 -Disable   # 关闭 TUN
+```
+
+原理与坑：
+
+1. 校园网段（`10/8`、`172.16/12`、`192.168/16`、`202.120/16`）路由比 TUN 的
+   `0.0.0.0/0` 更精确，所以校园流量不会进 TUN；
+2. TUN 成为默认路由后 Windows 会用 Clash 的 fake-ip DNS，解析不了校内域名
+   （只在校内 DNS 里有记录）→ 所以脚本先把校园域名解析成真实内网 IP 写进 hosts；
+3. 开 TUN 走 Clash Verge 自己的设置 + 重启，**不要**直接 PATCH mihomo `/configs`
+   （实测会让内核退出）；
+4. 开完立刻回验校园站点，不通自动回滚。
+
+实测：`hpc.tongji.edu.cn → 192.168.216.1`（VPN）、`google.com → 198.18.0.21`（TUN），
+两个都 200。
+
+注意：
+
+- TUN 下只有写进 hosts 的校园域名能正确解析，其它 `*.tongji.edu.cn` 会拿到
+  `198.18.x.x` 假地址；用 `-Domains` 追加。
+- **MotionPro 每次重连后要重跑一次**，否则重连下发的全局路由会让校园流量进 TUN。
