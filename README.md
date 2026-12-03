@@ -226,3 +226,21 @@ MIT
 - TUN 下只有写进 hosts 的校园域名能正确解析，其它 `*.tongji.edu.cn` 会拿到
   `198.18.x.x` 假地址；用 `-Domains` 追加。
 - **MotionPro 每次重连后要重跑一次**，否则重连下发的全局路由会让校园流量进 TUN。
+## 双代理守护 exe（MotionPro 常开也不影响 TUN）
+
+`dist/同济VPN-Clash守护.exe` —— 约 30 KB 单文件，无控制台窗口，双击只出托盘图标。
+
+| 功能 | 说明 |
+|---|---|
+| 安装守护 | 托盘右键 →「安装守护（开机自启）」，把自身复制到 `C:\ProgramData\tongji-vpn-clash-guard\guard.exe`，以 SYSTEM 注册计划任务 |
+| 状态 | 托盘提示实时显示「✓ 分流正常 / ⚠ VPN 抢路由 / 未连 VPN」；右键可看 VPN/分流/TUN/hosts 详情 |
+| 立即修复 | 手动触发一次（自动提权） |
+| 卸载守护 | 删除计划任务 |
+| 命令行 | `--status` / `--repair` / `--install` / `--uninstall` / `--watch` |
+
+日志：`C:\ProgramData\tongji-vpn-clash-guard\guard.log`
+
+实测：手动把默认路由改回 VPN 模拟 MotionPro 抢路由，守护 2 秒内修复，随后
+hpc 200（校园 IP）、google 200（TUN）、baidu 200。
+
+> 与 `install-watch.ps1`（PowerShell 版）二选一，不要同时装。
