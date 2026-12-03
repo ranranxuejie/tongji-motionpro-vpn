@@ -94,12 +94,17 @@ function Set-TunPersistent([bool]$Enable) {
     if ((Get-TunEnabled) -eq $Enable) { return $true }
 
     # 重启 Clash Verge（保留 clash-verge-service）
-    Get-Process clash-verge, verge-mihomo -ErrorAction SilentlyContinue | Stop-Process -Force
-    Start-Sleep -Seconds 2
+    # 注意：必须等旧进程彻底退出再启动，否则新实例会因单例检测直接退出（实测踩过）
+    Get-Process clash-verge, verge-mihomo -ErrorAction SilentlyContinue | ForEach-Object { try { $_.Kill() } catch {} }
+    for ($i = 0; $i -lt 20; $i++) {
+        Start-Sleep -Milliseconds 500
+        if (-not (Get-Process clash-verge, verge-mihomo -ErrorAction SilentlyContinue)) { break }
+    }
+    Start-Sleep -Seconds 1
     $exe = 'C:\Program Files\Clash Verge\clash-verge.exe'
     if (-not (Test-Path $exe)) { throw "找不到 Clash Verge: $exe" }
     Start-Process -FilePath $exe
-    for ($i = 0; $i -lt 25; $i++) {
+    for ($i = 0; $i -lt 30; $i++) {
         Start-Sleep -Seconds 2
         if ((Get-TunEnabled) -eq $Enable) { return $true }
     }
@@ -186,11 +191,14 @@ if ($Disable) {
 
 # 需要管理员：自提权一次
 if (-not (Test-Admin)) {
-    $splat = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$PSCommandPath`"")
-    if ($NoHosts) { $splat += '-NoHosts' }
-    if ($Domains) { $splat += @('-Domains', ($Domains -join ',')) }
-    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList $splat | Out-Null
-    "[both] 已请求管理员权限（UAC），请在弹窗点『是』，然后稍等它自己跑完"
+    # 用 -Command 方式提权：-File 方式在某些上下文里会静默失败（实测）
+    $extra = ''
+    if ($NoHosts) { $extra += ' -NoHosts' }
+    if ($PSBoundParameters.ContainsKey('Domains')) { $extra += " -Domains " + (($Domains | ForEach-Object { "'$_'" }) -join ",") }
+    $inner = "& '" + $PSCommandPath + "'" + $extra + " *> '" + (Join-Path $env:TEMP 'both-tun-vpn-elevated.log') + "'"
+    Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', $inner) | Out-Null
+    "[both] 已请求管理员权限（UAC），请在弹窗点『是』"
+    "[both] 提权进程日志: $(Join-Path $env:TEMP 'both-tun-vpn-elevated.log')"
     exit 0
 }
 
